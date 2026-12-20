@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function activeUser(uid) {
+      return signedIn()
+        && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.uid == uid
+        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'active';
+    }
+
+    function validProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'status', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.status == 'active'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!data.keys().hasAny(['displayName'])
+          || (data.displayName is string
+            && data.displayName.size() >= 1
+            && data.displayName.size() <= 80
+            && data.displayName.matches('.*\\S.*')));
+    }
+
+    function validList(data, uid) {
+      return data.keys().hasAll(['ownerId', 'name', 'state', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'state', 'createdAt', 'updatedAt'])
+        && data.ownerId == uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.name.matches('.*\\S.*')
+        && data.state == 'active'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function listPath(listId) {
+      return /databases/$(database)/documents/lists/$(listId);
+    }
+
+    function ownsList(listId, uid) {
+      return exists(listPath(listId))
+        && get(listPath(listId)).data.ownerId == uid;
+    }
+
+    function ownsActiveList(listId, uid) {
+      return ownsList(listId, uid)
+        && get(listPath(listId)).data.state == 'active';
+    }
+
+    function validTask(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'listId', 'title', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'listId', 'title', 'description',
+          'completed', 'createdAt', 'updatedAt', 'dueAt'
+        ])
+        && data.ownerId == uid
+        && data.listId is string
+        && data.listId.size() >= 1
+        && data.listId.size() <= 1500
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.title.matches('.*\\S.*')
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!data.keys().hasAny(['description'])
+          || (data.description is string && data.description.size() <= 2000))
+        && (!data.keys().hasAny(['dueAt']) || data.dueAt is timestamp);
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn()
+        && request.auth.uid == uid
+        && resource.data.uid == uid
+        && resource.data.status == 'active';
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if activeUser(uid)
+        && resource.data.uid == uid
+        && validProfile(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow list, delete: if false;
+    }
+
+    match /lists/{listId} {
+      allow read: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if activeUser(request.auth.uid)
+        && validList(request.resource.data, request.auth.uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid
+        && resource.data.state == 'active'
+        && validList(request.resource.data, request.auth.uid)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.state == resource.data.state
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid
+        && ownsList(resource.data.listId, request.auth.uid);
+
+      allow list: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if activeUser(request.auth.uid)
+        && validTask(request.resource.data, request.auth.uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && ownsActiveList(request.resource.data.listId, request.auth.uid);
+
+      allow update: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid
+        && validTask(request.resource.data, request.auth.uid)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.listId == resource.data.listId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && ownsActiveList(resource.data.listId, request.auth.uid);
+
+      allow delete: if activeUser(request.auth.uid)
+        && resource.data.ownerId == request.auth.uid
+        && ownsList(resource.data.listId, request.auth.uid);
+    }
+  }
+}
