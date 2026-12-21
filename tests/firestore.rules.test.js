@@ -147,6 +147,27 @@ test('unauthenticated requests cannot read or create protected records', async (
   await assertFails(deleteDoc(doc(db, 'tasks', 'alice-task')))
 })
 
+test('an active user can create a valid list with server timestamps', async () => {
+  const db = testEnv.authenticatedContext(aliceUid).firestore()
+  const listRef = doc(collection(db, 'lists'))
+
+  await assertSucceeds(setDoc(listRef, {
+    ownerId: aliceUid,
+    name: 'Weekly goals',
+    state: 'active',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+
+  const snapshot = await getDoc(listRef)
+  assert.equal(snapshot.exists(), true)
+  assert.equal(snapshot.data().ownerId, aliceUid)
+  assert.equal(snapshot.data().name, 'Weekly goals')
+  assert.equal(snapshot.data().state, 'active')
+  assert.ok(snapshot.data().createdAt instanceof Timestamp)
+  assert.ok(snapshot.data().updatedAt instanceof Timestamp)
+})
+
 test('owners can read and update their own profile, lists, and tasks', async () => {
   const db = testEnv.authenticatedContext(aliceUid).firestore()
 
@@ -189,6 +210,10 @@ test('a second authenticated user cannot access or change the first user’s rec
   await assertFails(getDoc(doc(db, 'tasks', 'alice-task')))
   await assertFails(getDocs(collection(db, 'lists')))
   await assertFails(getDocs(query(
+    collection(db, 'lists'),
+    where('ownerId', '==', aliceUid),
+  )))
+  await assertFails(getDocs(query(
     collection(db, 'tasks'),
     where('ownerId', '==', aliceUid),
   )))
@@ -223,6 +248,76 @@ test('users cannot spoof list ownership or create tasks for another user’s lis
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }))
+})
+
+test('owners can create, rename, complete, reopen, and delete their tasks', async () => {
+  const db = testEnv.authenticatedContext(aliceUid).firestore()
+  const taskRef = doc(db, 'tasks', 'task-lifecycle')
+
+  await assertSucceeds(setDoc(taskRef, {
+    ...task(aliceUid, 'alice-list'),
+    title: 'Review project notes',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+
+  const created = await getDoc(taskRef)
+  assert.equal(created.exists(), true)
+  assert.equal(created.data().ownerId, aliceUid)
+  assert.equal(created.data().listId, 'alice-list')
+  assert.equal(created.data().title, 'Review project notes')
+  assert.equal(created.data().completed, false)
+  assert.ok(created.data().createdAt instanceof Timestamp)
+  assert.ok(created.data().updatedAt instanceof Timestamp)
+  const createdAt = created.data().createdAt
+
+  await assertSucceeds(updateDoc(taskRef, {
+    title: 'Review updated project notes',
+    updatedAt: serverTimestamp(),
+  }))
+  await assertSucceeds(updateDoc(taskRef, {
+    completed: true,
+    updatedAt: serverTimestamp(),
+  }))
+  await assertSucceeds(updateDoc(taskRef, {
+    completed: false,
+    updatedAt: serverTimestamp(),
+  }))
+
+  const reopened = await getDoc(taskRef)
+  assert.equal(reopened.data().title, 'Review updated project notes')
+  assert.equal(reopened.data().completed, false)
+  assert.equal(reopened.data().createdAt.isEqual(createdAt), true)
+  assert.ok(reopened.data().updatedAt instanceof Timestamp)
+
+  await assertSucceeds(deleteDoc(taskRef))
+})
+
+test('unfinished task counts are scoped to both owner and selected list', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore()
+    await Promise.all([
+      setDoc(doc(db, 'lists', 'alice-other-list'), list(aliceUid)),
+      setDoc(doc(db, 'tasks', 'alice-completed-task'), {
+        ...task(aliceUid, 'alice-list'),
+        completed: true,
+      }),
+      setDoc(doc(db, 'tasks', 'alice-other-list-task'), task(aliceUid, 'alice-other-list')),
+    ])
+  })
+
+  const db = testEnv.authenticatedContext(aliceUid).firestore()
+  const selectedListTasks = await assertSucceeds(getDocs(query(
+    collection(db, 'tasks'),
+    where('ownerId', '==', aliceUid),
+    where('listId', '==', 'alice-list'),
+  )))
+  const unfinishedCount = selectedListTasks.docs.filter(
+    (taskDocument) => !taskDocument.data().completed,
+  ).length
+
+  assert.equal(selectedListTasks.size, 2)
+  assert.equal(unfinishedCount, 1)
 })
 
 test('task updates preserve owner, list, and creation time and require an active owned list', async () => {
@@ -287,6 +382,38 @@ test('document validation rejects extra fields and invalid types', async () => {
     updatedAt: serverTimestamp(),
     unexpected: true,
   }))
+  await assertFails(setDoc(doc(db, 'lists', 'blank-name-list'), {
+    ...list(aliceUid),
+    name: '   ',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'lists', 'oversized-name-list'), {
+    ...list(aliceUid),
+    name: 'x'.repeat(101),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'lists', 'invalid-state-list'), {
+    ...list(aliceUid, 'archived'),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'lists', 'invalid-owner-list'), {
+    ...list(bobUid),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  const fixedTimestamp = Timestamp.fromDate(new Date('2026-01-01T00:00:00.000Z'))
+  await assertFails(setDoc(doc(db, 'lists', 'fixed-timestamp-list'), {
+    ...list(aliceUid),
+    createdAt: fixedTimestamp,
+    updatedAt: fixedTimestamp,
+  }))
+  await assertFails(updateDoc(doc(db, 'lists', 'alice-list'), {
+    name: '   ',
+    updatedAt: serverTimestamp(),
+  }))
   await assertFails(setDoc(doc(db, 'tasks', 'invalid-type-task'), {
     ...task(aliceUid, 'alice-list'),
     completed: 'false',
@@ -296,6 +423,23 @@ test('document validation rejects extra fields and invalid types', async () => {
   await assertFails(setDoc(doc(db, 'tasks', 'blank-title-task'), {
     ...task(aliceUid, 'alice-list'),
     title: '   ',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'tasks', 'oversized-title-task'), {
+    ...task(aliceUid, 'alice-list'),
+    title: 'x'.repeat(201),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'tasks', 'extra-field-task'), {
+    ...task(aliceUid, 'alice-list'),
+    unexpected: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(doc(db, 'tasks', 'spoofed-owner-task'), {
+    ...task(bobUid, 'alice-list'),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }))

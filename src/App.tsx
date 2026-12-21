@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth'
 import { AuthScreen } from './features/auth/AuthScreen'
 import { useAuth } from './features/auth/authContext'
 import { AuthServiceError, logout } from './features/auth/authService'
+import { TodoDashboard } from './features/todo/TodoDashboard'
 import './App.css'
 
 function App() {
@@ -20,7 +21,7 @@ function App() {
     return <ProfileSetupScreen onRetry={retryProfileCreation} user={user} />
   }
 
-  return <WelcomeScreen user={user} />
+  return <TodoDashboard user={user} />
 }
 
 function LoadingScreen({ label }: { label: string }) {
@@ -102,59 +103,6 @@ function ProfileSetupScreen({
         >
           {logoutBusy ? 'Signing out…' : 'Sign out'}
         </button>
-      </section>
-    </main>
-  )
-}
-
-function WelcomeScreen({ user }: { user: User }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const name = user.displayName || user.email?.split('@')[0] || 'there'
-
-  async function handleLogout() {
-    setBusy(true)
-    setError(null)
-    try {
-      await logout()
-    } catch (logoutError) {
-      setError(
-        logoutError instanceof AuthServiceError
-          ? logoutError.message
-          : 'We could not sign you out. Please try again.',
-      )
-      setBusy(false)
-    }
-  }
-
-  return (
-    <main className="welcome-page">
-      <header className="welcome-header">
-        <Brand />
-        <button
-          className="signout-button"
-          type="button"
-          onClick={handleLogout}
-          disabled={busy}
-        >
-          {busy ? 'Signing out…' : 'Sign out'}
-        </button>
-      </header>
-      <section className="welcome-content">
-        <p className="eyebrow">Your workspace</p>
-        <h1>Welcome, {name}.</h1>
-        <p className="welcome-description">
-          You’re signed in and your account is ready. List and task management
-          will be available here in a future step.
-        </p>
-        {error && <p className="status-error" role="alert">{error}</p>}
-        <div className="welcome-placeholder">
-          <span className="placeholder-check" aria-hidden="true">✓</span>
-          <div>
-            <strong>You’re all set</strong>
-            <p>Your personal ToDo space is ready.</p>
-          </div>
-        </div>
       </section>
     </main>
   )

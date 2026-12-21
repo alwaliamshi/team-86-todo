@@ -15,6 +15,17 @@ dist-ssr
 .env.*
 !.env.example
 .firebase/
+functions/lib/
+/firebase-export-*/
+
+# Firebase service-account credentials and private keys
+*-firebase-adminsdk-*.json
+*service-account*.json
+*serviceAccount*.json
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Editor directories and files
 .vscode/*

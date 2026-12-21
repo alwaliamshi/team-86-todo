@@ -17,6 +17,12 @@ import { createServer } from 'vite'
 const demoProjectId = 'demo-team-86-todo'
 const testRunId = randomUUID()
 const testPassword = 'LocalTestPass-123!'
+const authEmulatorPort = Number(
+  process.env.VITE_FIREBASE_AUTH_EMULATOR_PORT ?? 9099,
+)
+const firestoreEmulatorPort = Number(
+  process.env.VITE_FIREBASE_FIRESTORE_EMULATOR_PORT ?? 8080,
+)
 const nativeFetch = globalThis.fetch
 const nativeHttpRequest = http.request
 const nativeHttpGet = http.get
@@ -128,6 +134,10 @@ before(async () => {
         JSON.stringify('demo.invalid'),
       'import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID': JSON.stringify('0'),
       'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify('demo-app'),
+      'import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_PORT':
+        JSON.stringify(String(authEmulatorPort)),
+      'import.meta.env.VITE_FIREBASE_FIRESTORE_EMULATOR_PORT':
+        JSON.stringify(String(firestoreEmulatorPort)),
     },
   })
 
@@ -145,9 +155,9 @@ before(async () => {
       port: auth.emulatorConfig.port,
       protocol: auth.emulatorConfig.protocol,
     },
-    { host: '127.0.0.1', port: 9099, protocol: 'http' },
+    { host: '127.0.0.1', port: authEmulatorPort, protocol: 'http' },
   )
-  assert.equal(db._settings.host, '127.0.0.1:8080')
+  assert.equal(db._settings.host, `127.0.0.1:${firestoreEmulatorPort}`)
 })
 
 afterEach(async () => {
