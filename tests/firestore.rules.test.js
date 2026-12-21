@@ -25,6 +25,11 @@ const aliceUid = 'alice-uid'
 const bobUid = 'bob-uid'
 const deletingUid = 'deleting-uid'
 const newUserUid = 'new-user-uid'
+const firestorePort = Number(process.env.FIRESTORE_TEST_PORT ?? 8080)
+
+if (!Number.isInteger(firestorePort) || firestorePort < 1 || firestorePort > 65535) {
+  throw new RangeError('FIRESTORE_TEST_PORT must be a valid TCP port.')
+}
 
 let testEnv
 
@@ -86,7 +91,7 @@ before(async () => {
     projectId,
     firestore: {
       host: '127.0.0.1',
-      port: 8080,
+      port: firestorePort,
       rules,
     },
   })
