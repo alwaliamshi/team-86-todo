@@ -76,11 +76,6 @@ export function TodoDashboard({ user }: TodoDashboardProps) {
   const [renamingListId, setRenamingListId] = useState<string | null>(null)
   const [confirmDeleteListId, setConfirmDeleteListId] = useState<string | null>(null)
   const [deletingListId, setDeletingListId] = useState<string | null>(null)
-  const [listDeletionNotice, setListDeletionNotice] = useState<{
-    ownerId: string
-    listId: string
-    message: string
-  } | null>(null)
   const [selectedListId, setSelectedListId] = useState<string | null>(null)
   const [taskSubscriptions, setTaskSubscriptions] =
     useState<TaskSubscriptionsState>({
@@ -397,7 +392,6 @@ export function TodoDashboard({ user }: TodoDashboardProps) {
 
   function beginDeleteList(list: TodoList) {
     setListActionError(null)
-    setListDeletionNotice(null)
     setCreateFormOpen(false)
     setEditingListId(null)
     setRenameValue('')
@@ -432,20 +426,11 @@ export function TodoDashboard({ user }: TodoDashboardProps) {
   async function handleDeleteList(listId: string) {
     setDeletingListId(listId)
     setListActionError(null)
-    setListDeletionNotice(null)
 
     try {
-      const result = await requestListDeletion(listId)
-      setConfirmDeleteListId(null)
-      if (result.status === 'in-progress') {
-        setListDeletionNotice({
-          ownerId: user.uid,
-          listId,
-          message: 'Cleanup is already running. This list will disappear when it finishes.',
-        })
-      } else {
-        setSelectedListId((current) => current === listId ? null : current)
-      }
+      await requestListDeletion(listId)
+setConfirmDeleteListId(null)
+setSelectedListId((current) => current === listId ? null : current)
     } catch (error) {
       setListActionError({
         ownerId: user.uid,
@@ -883,12 +868,6 @@ export function TodoDashboard({ user }: TodoDashboardProps) {
                       </button>
                     </div>
                   )}
-                  {listDeletionNotice?.ownerId === user.uid
-                    && listDeletionNotice.listId === list.id && (
-                      <p className="sidebar-list-deleting-status" role="status">
-                        {listDeletionNotice.message}
-                      </p>
-                    )}
                 </div>
               ))}
             </div>
