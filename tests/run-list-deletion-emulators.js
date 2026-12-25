@@ -23,6 +23,7 @@ const result = spawnSync(
     cwd: projectRoot,
     env: {
       ...process.env,
+      LIST_DELETION_USE_EMULATORS: 'true',
       FIRESTORE_TEST_PORT: '8081',
       VITE_FIREBASE_AUTH_EMULATOR_PORT: '9199',
       VITE_FIREBASE_FIRESTORE_EMULATOR_PORT: '8081',

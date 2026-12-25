@@ -24,6 +24,8 @@ const { getFirestore: getAdminFirestore, Timestamp } =
   functionsRequire('firebase-admin/firestore')
 
 let server
+let apiHandler
+let originalFetch
 let auth
 let db
 let functions
@@ -118,6 +120,9 @@ before(async () => {
     },
   })
 
+  const apiModule = await server.ssrLoadModule('/api/delete-list.ts')
+  apiHandler = apiModule.POST
+
   const firebase = await server.ssrLoadModule('/src/lib/firebase.ts')
   authService = await server.ssrLoadModule('/src/features/auth/authService.ts')
   listService = await server.ssrLoadModule('/src/features/todo/listService.ts')
@@ -128,6 +133,27 @@ before(async () => {
   auth = firebase.auth
   db = firebase.db
   functions = firebase.functions
+
+  originalFetch = globalThis.fetch
+
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url
+
+    if (url === '/api/delete-list' || url.endsWith('/api/delete-list')) {
+      const request = new Request(
+        'http://localhost/api/delete-list',
+        init,
+      )
+
+      return apiHandler(request)
+    }
+
+    return originalFetch(input, init)
+  }
 
   assert.equal(firebase.firebaseApp.options.projectId, demoProjectId)
   assert.equal(db._settings.host, '127.0.0.1:8081')
@@ -140,6 +166,10 @@ afterEach(async () => {
 })
 
 after(async () => {
+  if (originalFetch) {
+    globalThis.fetch = originalFetch
+  }
+
   if (server) {
     await server.close()
   }
