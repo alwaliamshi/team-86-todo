@@ -37,3 +37,6 @@ functions/lib/
 *.njsproj
 *.sln
 *.sw?
+
+# Local Vercel development files
+.vercel/

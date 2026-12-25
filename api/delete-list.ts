@@ -9,6 +9,7 @@ import {
 } from 'firebase-admin/firestore'
 
 const EXPECTED_PROJECT_ID = 'team-86-todo'
+const EMULATOR_PROJECT_ID = 'demo-team-86-todo'
 const PAGE_SIZE = 200
 const LEASE_DURATION_MS = 2 * 60 * 1000
 
@@ -51,6 +52,48 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 function getAdminServices() {
+  const useEmulators =
+    process.env.LIST_DELETION_USE_EMULATORS === 'true'
+
+  const authEmulatorHost =
+    process.env.FIREBASE_AUTH_EMULATOR_HOST
+
+  const firestoreEmulatorHost =
+    process.env.FIRESTORE_EMULATOR_HOST
+
+  if (useEmulators) {
+    if (
+      authEmulatorHost !== '127.0.0.1:9199' ||
+      firestoreEmulatorHost !== '127.0.0.1:8081'
+    ) {
+      throw new Error(
+        'The required local Firebase emulators are not configured correctly.',
+      )
+    }
+
+    const existingApp = getApps().find(
+      (app) => app.name === 'team-86-todo-admin',
+    )
+
+    const app =
+      existingApp ??
+      initializeApp(
+        { projectId: EMULATOR_PROJECT_ID },
+        'team-86-todo-admin',
+      )
+
+    return {
+      auth: getAuth(app),
+      db: getFirestore(app),
+    }
+  }
+
+  if (authEmulatorHost || firestoreEmulatorHost) {
+    throw new Error(
+      'Firebase emulator hosts are configured without explicit emulator mode.',
+    )
+  }
+
   const existingApp = getApps().find(
     (app) => app.name === 'team-86-todo-admin',
   )
@@ -82,7 +125,9 @@ function getAdminServices() {
     !serviceAccount.client_email ||
     !serviceAccount.private_key
   ) {
-    throw new Error('The server Firebase credential is invalid or belongs to another project.')
+    throw new Error(
+      'The server Firebase credential is invalid or belongs to another project.',
+    )
   }
 
   const app = initializeApp(

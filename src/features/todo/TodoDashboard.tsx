@@ -818,9 +818,9 @@ setSelectedListId((current) => current === listId ? null : current)
                             : `Delete ${list.name}`
                         }
                         aria-expanded={confirmDeleteListId === list.id}
-                        onClick={() => beginDeleteList(list)}
+                                                onClick={() => beginDeleteList(list)}
                         disabled={
-                          deletingListId === list.id
+                          deletingListId !== null
                           || renamingListId !== null
                           || creatingList
                         }
@@ -858,7 +858,11 @@ setSelectedListId((current) => current === listId ? null : current)
                         className="sidebar-list-delete-confirm-button"
                         type="button"
                         onClick={() => handleDeleteList(list.id)}
-                        disabled={deletingListId === list.id}
+                        disabled={
+                          deletingListId !== null
+                          || renamingListId !== null
+                          || creatingList
+                        }
                       >
                         {deletingListId === list.id
                           ? 'Deleting…'
@@ -1142,7 +1146,7 @@ setSelectedListId((current) => current === listId ? null : current)
                   <span>
                     {deletingListId === selectedList.id
                       ? `Removing tasks from ${selectedList.name}…`
-                      : `${selectedList.name} is being cleaned up. Use “Resume deletion” in the list menu if cleanup needs another attempt.`}
+                      : `${selectedList.name} is being cleaned up. Hover over the list, select its trash icon, then choose “Resume cleanup” to try again.`}
                   </span>
                 </div>
               ) : selectedTasksError ? (
