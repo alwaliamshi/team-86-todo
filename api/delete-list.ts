@@ -493,6 +493,24 @@ function errorResponse(error: unknown): Response {
     })
   }
 
+  const details =
+    error instanceof Error
+      ? {
+          name: error.name,
+          message: error.message,
+          stack: error.stack,
+          code:
+            'code' in error
+              ? String(error.code)
+              : undefined,
+        }
+      : {
+          type: typeof error,
+          message: String(error),
+        }
+
+  console.error('[api/delete-list] Unexpected error:', details)
+
   return jsonResponse(500, {
     error: {
       code: 'internal',
